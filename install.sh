@@ -97,7 +97,11 @@ ensure_pip() {
 
 install_client() {
   say "Installing the seventeenlands client"
-  if have pipx && pipx list --short 2>/dev/null | grep -q '^seventeenlands '; then
+  # Capture before matching: under pipefail, piping into grep -q can report
+  # failure on a match, because grep exits early and the writer gets SIGPIPE.
+  local pipx_packages
+  if have pipx && pipx_packages="$(pipx list --short 2>/dev/null)" \
+    && grep -q '^seventeenlands ' <<<"${pipx_packages}"; then
     pipx upgrade seventeenlands
     return 0
   fi
@@ -117,7 +121,8 @@ install_client() {
 install_files() {
   say "Installing to ~/.local"
   mkdir -p "${HOME}/.local/bin" "${ICON_DIR}/scalable/apps" "${APPS_DIR}" "${UNIT_DIR}"
-  rm -rf "${HOME}/.local/share/seventeenlands-tray"  # no longer used
+  # Early versions kept a second copy of the icon here; nothing reads it.
+  rm -rf "${HOME}/.local/share/seventeenlands-tray"
 
   install -m 755 "${ROOT}/seventeenlands_tray.py" "${TRAY_BIN}"
   install -m 644 "${ROOT}/assets/seventeenlands-tray.svg" \
@@ -213,7 +218,10 @@ configured() {
 }
 
 session_has_display() {
-  systemctl --user show-environment 2>/dev/null | grep -Eq '^(WAYLAND_DISPLAY|DISPLAY)='
+  # Captured first for the same pipefail reason as in install_client.
+  local session_env
+  session_env="$(systemctl --user show-environment 2>/dev/null)" \
+    && grep -Eq '^(WAYLAND_DISPLAY|DISPLAY)=' <<<"${session_env}"
 }
 
 start_app() {
